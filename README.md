@@ -9,7 +9,7 @@ Press "Load the day 1 sample files". All data is invented.
 
 - Upload bookings and payments (CSV). Shows problems, a 14-night villa calendar, arrivals and money.
 - Problems are ranked and can be ticked. Uploading the same file again repeats nothing and keeps ticks.
-- Morning email and a 2 pm "still open" email, to the owner only, with Done links.
+- Morning email and a 2 pm "still open" email, to the owner unless the owner chooses another address, with Done links.
 - "Ask" box using AI. The AI only picks facts that the code wrote, so it cannot make up an amount or date. If the files do not show it, it says "I don't know".
 - Nothing is refunded, cancelled or sent to a guest.
 
@@ -18,7 +18,7 @@ Press "Load the day 1 sample files". All data is invented.
 | | Online demo (GitHub Pages) | Full app (Google Apps Script) |
 |---|---|---|
 | Upload, problems, ticks | Yes | Yes |
-| Emails | Preview on screen | Really sent |
+| Emails | Preview; really sent only to addresses the owner approved | Really sent |
 | Ask box (AI) | Yes, through Apps Script (the key is never on the page; 100 questions a day) | Yes |
 
 ## Code
