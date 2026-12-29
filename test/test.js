@@ -164,7 +164,7 @@ check('public Ask: off by default, answers only from the sent files, and is limi
   store.PUBLIC_ASK = 'on';
   aiReply = { status: 'completed', output: [{ type: 'message', content: [{ type: 'output_text', text: '{"answerable":true,"fact_numbers":[1]}' }] }] };
   assert.strictEqual(post(sentFiles).answer[0], 'Today is Mon 11 Jan 2027.');
-  assert.match(post({ question: 'x' }).error, /could not answer/);
+  assert.match(post({ question: 'x' }).error, /did not work/);
   store.PUBLIC_ASK_USED = JSON.stringify({ day: new Date().toISOString().slice(0, 10), n: 100 });
   assert.match(post(sentFiles).error, /limit is used up/);
 });
@@ -183,6 +183,19 @@ check('owner can choose who gets the emails and when; others cannot', () => {
   assert.strictEqual(app.api('sun-42', 'getSettings', []), null);
   assert.throws(() => app.api('sun-42', 'saveSettings', [chosen]), /Only the owner/);
   visitor = 'me@example.test';
+});
+
+check('public email: approved addresses only, then locked in for 30 minutes', () => {
+  const post = to => app.doPost({ postData: { contents: JSON.stringify({ ...files, today: '2027-01-11', action: 'email', to }) } });
+  const before = sent.length;
+  assert.match(post('a@example.test').error, /switched off/);
+  store.PUBLIC_MAIL_TO = 'a@example.test, b@example.test';
+  assert.match(post('stranger@example.test').error, /approved list/);
+  assert.strictEqual(post('A@example.test').to, 'a@example.test');
+  assert.match(post('b@example.test').error, /is locked/);
+  assert.strictEqual(sent.length, before + 1);
+  store.PUBLIC_MAIL = JSON.stringify({ to: 'a@example.test', until: Date.now() - 1 });
+  assert.strictEqual(post('b@example.test').to, 'b@example.test');
 });
 
 console.log('\n' + passed + ' checks passed');
