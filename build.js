@@ -29,10 +29,18 @@ var LOCAL = (function () {
     return a;
   }
   function state() { var a = current(); return a ? viewOf(a) : { empty: true }; }
+  // With an address typed, Apps Script sends a real email; without one, this is only a preview.
   function email(openOnly) {
     var a = current();
     if (!a) return 'Upload the files first.';
-    return buildEmail(a, openOnly, location.href.split('?')[0]);
+    var to = document.getElementById('pubto').value.trim();
+    if (!to) return buildEmail(a, openOnly, location.href.split('?')[0]);
+    var d = data();
+    var body = { action: 'email', to: to, openOnly: openOnly, bookings: d.bookings, payments: d.payments, rules: d.rules, today: d.today, done: done() };
+    return fetch(${JSON.stringify(ASK_URL)}, { method: 'POST', body: JSON.stringify(body) })
+      .then(function (r) { return r.json(); })
+      .then(function (r) { if (r.error) throw new Error(r.error); return r; })
+      .catch(function (e) { throw new Error(e.name === 'Error' ? e.message : 'The email service cannot be reached right now.'); });
   }
   return {
     sample: sample,
