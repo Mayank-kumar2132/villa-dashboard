@@ -89,28 +89,55 @@ function ask_(question) {
 // Off unless the script property PUBLIC_ASK is "on"; limited to 100 questions a day.
 var PUBLIC_ASK_PER_DAY = 100;
 
+// Real email from the public page goes only to addresses the owner listed in the script
+// property PUBLIC_MAIL_TO. After a send, that address is locked in for 30 minutes.
+var PUBLIC_MAIL_LOCK_MIN = 30, PUBLIC_MAIL_PER_DAY = 20;
+var PUBLIC_PAGE = 'https://mayank-kumar2132.github.io/villa-dashboard/';
+
+function publicMail_(input, a) {
+  var allowed = String(props_().getProperty('PUBLIC_MAIL_TO') || '').toLowerCase().split(/[\s,;]+/).filter(Boolean);
+  if (!allowed.length) throw new Error('Email from the public page is switched off.');
+  var to = String(input.to || '').trim().toLowerCase();
+  if (allowed.indexOf(to) < 0) throw new Error('This address is not on the approved list.');
+  var until;
+  withLock_(function () {
+    var now = Date.now(), day = new Date(now).toISOString().slice(0, 10);
+    var s = JSON.parse(props_().getProperty('PUBLIC_MAIL') || '{}');
+    if (s.until > now && s.to !== to) throw new Error('Another address is locked for ' + Math.ceil((s.until - now) / 60000) + ' more minutes.');
+    var n = s.day === day ? s.n : 0;
+    if (n >= PUBLIC_MAIL_PER_DAY) throw new Error('The daily email limit is used up.');
+    until = s.until > now ? s.until : now + PUBLIC_MAIL_LOCK_MIN * 60000;
+    props_().setProperty('PUBLIC_MAIL', JSON.stringify({ to: to, until: until, day: day, n: n + 1 }));
+  });
+  var mail = buildEmail(a, !!input.openOnly, PUBLIC_PAGE);
+  mail.to = to;
+  MailApp.sendEmail(mail);
+  return { to: to, until: until, subject: mail.subject, htmlBody: mail.htmlBody };
+}
+
 function doPost(e) {
   var out;
   try {
-    if (props_().getProperty('PUBLIC_ASK') !== 'on') throw new Error('The Ask box is switched off.');
     var body = (e && e.postData && e.postData.contents) || '';
     if (body.length > 60000) throw new Error('The files are too large for the online demo.');
     var input = JSON.parse(body);
+    var isMail = input.action === 'email';
+    if (!isMail && props_().getProperty('PUBLIC_ASK') !== 'on') throw new Error('The Ask box is switched off.');
     var a = analyze(input.bookings, input.payments, input.rules, input.today);
     var done = input.done || {};
     a.problems.forEach(function (p) { p.done = !!done[p.id]; });
-    withLock_(function () {
+    if (!isMail) withLock_(function () {
       var day = new Date().toISOString().slice(0, 10);
       var used = JSON.parse(props_().getProperty('PUBLIC_ASK_USED') || '{}');
       var n = used.day === day ? used.n : 0;
       if (n >= PUBLIC_ASK_PER_DAY) throw new Error('The daily question limit is used up.');
       props_().setProperty('PUBLIC_ASK_USED', JSON.stringify({ day: day, n: n + 1 }));
     });
-    out = askFacts_(a, input.question);
+    out = isMail ? publicMail_(input, a) : askFacts_(a, input.question);
   } catch (err) {
-    var known = /switched off|too large|limit is used up/.test(err.message);
+    var known = /switched off|too large|limit is used up|approved list|is locked/.test(err.message);
     console.log(err.message);
-    out = { error: known ? err.message : 'The Ask box could not answer just now.' };
+    out = { error: known ? err.message : 'That did not work just now.' };
   }
   return ContentService.createTextOutput(JSON.stringify(out)).setMimeType(ContentService.MimeType.JSON);
 }

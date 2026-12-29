@@ -73,7 +73,7 @@
 <main class="wrap">
 
 <div class="card demo" id="demo" style="display:none">
-  <b>Online demo.</b> Upload, problems, ticks and email previews work here, in your browser. When you use "Ask", your question and the loaded rows are sent to an AI service. Real emails run only in the private version.
+  <b>Online demo.</b> Upload, problems, ticks and email previews work here, in your browser. When you use "Ask", your question and the loaded rows are sent to an AI service. Real emails go only to addresses the owner has approved.
   <div class="row"><button id="sample">Load the day 1 sample files</button> <button class="ghost" id="clear">Start again</button></div>
 </div>
 
@@ -140,6 +140,10 @@
 <div class="card">
   <h2>Daily emails</h2>
   <p style="margin-top:0">The morning email says what is wrong today and what to do, with a Done button for each job. The second email reminds you of the jobs still not done.</p>
+  <div id="pubmail" style="display:none">
+    <div class="row"><label>Send to <input type="email" id="pubto" placeholder="approved address" size="28"></label></div>
+    <p><small>Only addresses approved by the owner receive email. After a send, the address is locked for 30 minutes. Leave it empty to only preview.</small></p>
+  </div>
   <div id="mailset" style="display:none">
     <div class="row">
       <label>Send to <input type="email" id="mailto" placeholder="name@example.com" size="28"></label>
@@ -365,10 +369,25 @@ $('q').onkeydown = function (e) { if (e.key === 'Enter') doAsk(); };
 
 function mailed(r) {
   if (typeof r === 'string') { toast(r); return; }
+  if (r.until) {
+    lockAddress(r);
+    toast('Sent to ' + r.to + '.');
+  }
   $('preview').style.display = 'block';
   $('subject').textContent = 'Subject: ' + r.subject;
   $('mailframe').srcdoc = '<meta charset="utf-8">' + r.htmlBody;
 }
+var unlockTimer;
+function lockAddress(m) {
+  var left = m.until - Date.now();
+  if (!(left > 0)) return;
+  $('pubto').value = m.to;
+  $('pubto').readOnly = true;
+  clearTimeout(unlockTimer);
+  unlockTimer = setTimeout(function () { $('pubto').readOnly = false; }, left);
+  try { localStorage.setItem('villa.mail', JSON.stringify({ to: m.to, until: m.until })); } catch (e) {}
+}
+
 function showSettings(m) {
   if (!m) return;
   $('mailset').style.display = 'block';
@@ -394,6 +413,8 @@ $('codeok').onclick = function () {
 function start() {
   if (!ONLINE) {
     $('demo').style.display = 'block';
+    $('pubmail').style.display = 'block';
+    try { lockAddress(JSON.parse(localStorage.getItem('villa.mail') || '{}')); } catch (e) {}
     $('sample').onclick = function () { call('upload', [LOCAL.sample], show); };
     $('clear').onclick = function () { LOCAL.reset(); location.reload(); };
   }
