@@ -406,26 +406,48 @@ function esc_(s) {
 
 function buildEmail(a, openOnly, url) {
   var open = a.problems.filter(function (p) { return !p.done; });
+  var urgent = open.filter(function (p) { return p.severity === 1; }).length;
   var subject = (openOnly ? 'Still open at 2 pm' : 'Villas this morning') + ' - ' + a.todayText + ' - ' +
-    open.length + (open.length === 1 ? ' thing to do' : ' things to do');
-  var intro = open.length ? (openOnly ? 'These are still open:' : 'Most urgent first:') : 'Nothing is open. Nothing to do.';
+    open.length + (open.length === 1 ? ' thing to do' : ' things to do') + (urgent ? ' (' + urgent + ' urgent)' : '');
+  var intro = !open.length ? 'Nothing is open. Nothing to do.' :
+    (openOnly ? 'These are still not done. ' : 'Here is what needs you today. ') +
+    urgent + ' urgent, ' + (open.length - urgent) + ' to check.';
+  var colours = ['#c0392b', '#d68910', '#7f8c8d'];
+  var button = 'display:inline-block;padding:8px 18px;color:#fff;text-decoration:none;border-radius:6px;font-weight:bold;background:';
   var text = [intro, ''];
-  var html = '<div style="font-family:Arial,sans-serif;max-width:600px"><p>' + intro + '</p>';
+  var html = '<div style="font-family:Arial,sans-serif;max-width:600px;margin:0 auto;color:#14222e;line-height:1.45">' +
+    '<div style="background:#4b6a58;color:#fff;padding:16px 18px;border-radius:8px 8px 0 0">' +
+    '<div style="font-size:19px;font-weight:bold">' + (openOnly ? 'Still open at 2 pm' : 'Your villas this morning') + '</div>' +
+    '<div style="font-size:13px">' + esc_(a.todayText) + '</div></div>' +
+    '<div style="border:1px solid #dde3e8;border-top:0;border-radius:0 0 8px 8px;padding:6px 18px 18px">' +
+    '<p style="font-size:16px"><b>' + esc_(intro) + '</b></p>';
+  var group = '';
   open.forEach(function (p, i) {
     var link = url + '?done=' + encodeURIComponent(p.id);
+    var name = p.severity === 1 ? 'Urgent' : 'To check';
+    if (name !== group) {
+      group = name;
+      text.push(name.toUpperCase(), '');
+      html += '<h3 style="margin:18px 0 6px;color:' + colours[p.severity - 1] + '">' + name + '</h3>';
+    }
     text.push((i + 1) + '. ' + p.title, '   ' + p.detail, '   Do this: ' + p.action, '   Done: ' + link, '');
-    html += '<div style="border:1px solid #ddd;border-left:5px solid ' + ['#c0392b', '#d68910', '#7f8c8d'][p.severity - 1] +
-      ';padding:10px;margin:10px 0"><b>' + (i + 1) + '. ' + esc_(p.title) + '</b><br>' + esc_(p.detail) +
-      '<br><b>Do this:</b> ' + esc_(p.action) + '<br><a href="' + esc_(link) +
-      '" style="display:inline-block;margin-top:8px;padding:6px 16px;background:#1e8449;color:#fff;text-decoration:none;border-radius:4px">Done</a></div>';
+    html += '<div style="border:1px solid #dde3e8;border-left:5px solid ' + colours[p.severity - 1] +
+      ';border-radius:6px;padding:12px;margin:0 0 10px"><b>' + (i + 1) + '. ' + esc_(p.title) + '</b>' +
+      '<div style="color:#55636f;font-size:14px;margin:4px 0">' + esc_(p.detail) + '</div>' +
+      '<div style="margin-bottom:10px"><b>Do this:</b> ' + esc_(p.action) + '</div>' +
+      '<a href="' + esc_(link) + '" style="' + button + '#1e8449">Done</a></div>';
   });
   if (!openOnly) {
     var lines = a.arrivals.map(function (x) { return x.dateText + ': ' + x.guest + ', villa ' + x.villa; });
     var money = 'Money: received ' + euro(a.totals.received) + ', short ' + euro(a.totals.short) +
       ', not matched to a booking ' + euro(a.totals.unmatched) + '.';
     text.push('Arrivals:', lines.length ? lines.join('\n') : 'None.', '', money);
-    html += '<h3>Arrivals</h3><p>' + (lines.length ? lines.map(esc_).join('<br>') : 'None.') + '</p><p>' + esc_(money) + '</p>';
+    html += '<h3 style="margin:18px 0 6px">Arrivals</h3>' + (lines.length ? lines.map(function (l) {
+      return '<div style="padding:5px 0;border-bottom:1px solid #eef1f4">' + esc_(l) + '</div>';
+    }).join('') : '<div>None.</div>') +
+      '<p style="background:#e7efe9;padding:10px 12px;border-radius:6px">' + esc_(money) + '</p>';
   }
-  html += '<p><a href="' + esc_(url) + '">Open the dashboard</a></p></div>';
+  text.push('', 'Open the dashboard: ' + url);
+  html += '<p style="margin-top:18px"><a href="' + esc_(url) + '" style="' + button + '#4b6a58">Open the dashboard</a></p></div></div>';
   return { subject: subject, body: text.join('\n'), htmlBody: html };
 }

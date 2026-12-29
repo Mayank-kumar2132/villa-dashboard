@@ -170,14 +170,46 @@ function askFacts_(a, question) {
 
 function appUrl_() { return props_().getProperty('WEBAPP_URL') || ScriptApp.getService().getUrl(); }
 
+// Who gets the two daily emails, and when. Until the owner changes it: the owner, 8 am and 2 pm.
+function mailSettings_() {
+  var saved = JSON.parse(props_().getProperty('MAIL') || '{}');
+  return { to: saved.to || Session.getEffectiveUser().getEmail(), morning: saved.morning || '08:00', followUp: saved.followUp || '14:00' };
+}
+
+function getSettings_() { return isOwner_() ? mailSettings_() : null; }
+
+function saveSettings_(input) {
+  ownerOnly_();
+  var to = String((input && input.to) || '').trim();
+  var time = /^([01]\d|2[0-3]):[0-5]\d$/;
+  if (!/^[^\s@,;<>]+@[^\s@,;<>]+\.[^\s@,;<>]+$/.test(to)) throw new Error('Type one email address.');
+  if (!time.test(input.morning) || !time.test(input.followUp)) throw new Error('Choose both times.');
+  if (input.followUp <= input.morning) throw new Error('The second email must be later than the morning email.');
+  var mail = { to: to, morning: input.morning, followUp: input.followUp };
+  props_().setProperty('MAIL', JSON.stringify(mail));
+  schedule_(mail);
+  return mail;
+}
+
+// Google runs a timer within about 15 minutes of the chosen time, in the script's time zone (Dublin).
+function schedule_(mail) {
+  ScriptApp.getProjectTriggers().forEach(function (t) {
+    if (/^send(Morning|Open)Email$/.test(t.getHandlerFunction())) ScriptApp.deleteTrigger(t);
+  });
+  [['sendMorningEmail', mail.morning], ['sendOpenEmail', mail.followUp]].forEach(function (x) {
+    var hm = x[1].split(':');
+    ScriptApp.newTrigger(x[0]).timeBased().everyDays(1).atHour(Number(hm[0])).nearMinute(Number(hm[1])).create();
+  });
+}
+
 function send_(openOnly) {
   var a = current_();
   if (!a) return 'No files uploaded yet, so no email was sent.';
-  var me = Session.getEffectiveUser().getEmail();
+  var to = mailSettings_().to;
   var mail = buildEmail(a, openOnly, appUrl_());
-  mail.to = me;
+  mail.to = to;
   MailApp.sendEmail(mail);
-  return 'Sent to ' + me + ': ' + mail.subject;
+  return 'Sent to ' + to + ': ' + mail.subject;
 }
 
 // Anyone who can open the web app can call every function without "_" at the end,
@@ -198,6 +230,7 @@ function api(code, name, args) {
   if (!isOwner_() && (!want || code !== want)) throw new Error('ACCESS_CODE_NEEDED');
   var calls = {
     getState: getState_, upload: upload_, setDone: setDone_, ask: ask_,
+    getSettings: getSettings_, saveSettings: saveSettings_,
     sendMorningEmail: function () { return send_(false); },
     sendOpenEmail: function () { return send_(true); }
   };
@@ -205,16 +238,14 @@ function api(code, name, args) {
   return calls[name].apply(null, args || []);
 }
 
-// Run by the 8 am and 2 pm timers.
+// Run by the two daily timers.
 function sendMorningEmail() { ownerOnly_(); return send_(false); }
 function sendOpenEmail() { ownerOnly_(); return send_(true); }
 
-// Run once from the editor: sets the 8 am and 2 pm emails.
+// Run once from the editor: sets the two daily emails.
 function setup() {
   ownerOnly_();
-  ScriptApp.getProjectTriggers().forEach(function (t) { ScriptApp.deleteTrigger(t); });
-  ScriptApp.newTrigger('sendMorningEmail').timeBased().everyDays(1).atHour(8).nearMinute(0).create();
-  ScriptApp.newTrigger('sendOpenEmail').timeBased().everyDays(1).atHour(14).nearMinute(0).create();
+  schedule_(mailSettings_());
 }
 
 // Run from the editor to start the demo from a clean state.
