@@ -25,6 +25,8 @@ const app = vm.createContext({
   },
   MailApp: { sendEmail: m => sent.push(m) },
   ScriptApp: { getService: () => ({ getUrl: () => 'https://example.test/exec' }) },
+  ContentService: { MimeType: { JSON: 'json' }, createTextOutput: s => ({ setMimeType: () => JSON.parse(s) }) },
+  console: { log() {} },
   UrlFetchApp: {
     fetch: (url, o) => {
       aiRequest = JSON.parse(o.payload);
@@ -144,6 +146,18 @@ check('a visitor needs the access code and cannot run owner functions', () => {
   for (const f of ['setup', 'resetAll', 'sendMorningEmail', 'sendOpenEmail']) assert.throws(() => app[f](), /Only the owner/);
   assert.throws(() => app.api('sun-42', 'toString', []), /Unknown action/);
   visitor = 'me@example.test';
+});
+
+check('public Ask: off by default, answers only from the sent files, and is limited', () => {
+  const post = o => app.doPost({ postData: { contents: JSON.stringify(o) } });
+  const sentFiles = { ...files, today: '2027-01-11', question: 'What day is it?' };
+  assert.match(post(sentFiles).error, /switched off/);
+  store.PUBLIC_ASK = 'on';
+  aiReply = { status: 'completed', output: [{ type: 'message', content: [{ type: 'output_text', text: '{"answerable":true,"fact_numbers":[1]}' }] }] };
+  assert.strictEqual(post(sentFiles).answer[0], 'Today is Mon 11 Jan 2027.');
+  assert.match(post({ question: 'x' }).error, /could not answer/);
+  store.PUBLIC_ASK_USED = JSON.stringify({ day: new Date().toISOString().slice(0, 10), n: 100 });
+  assert.match(post(sentFiles).error, /limit is used up/);
 });
 
 console.log('\n' + passed + ' checks passed');
