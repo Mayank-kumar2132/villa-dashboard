@@ -72,7 +72,7 @@
 <main class="wrap">
 
 <div class="card demo" id="demo" style="display:none">
-  <b>Online demo.</b> Upload, problems, ticks and email previews work here, in your browser. When you use "Ask", your question and the loaded rows are sent to an AI service. Real emails run only in the private version.
+  <b>Online demo.</b> Upload, problems, ticks and email previews work here, in your browser. When you use "Ask", your question and the loaded rows are sent to an AI service. Real emails go only to addresses the owner has approved.
   <div class="row"><button id="sample">Load the day 1 sample files</button> <button class="ghost" id="clear">Start again</button></div>
 </div>
 
@@ -139,6 +139,10 @@
 <div class="card">
   <h2>Daily emails</h2>
   <p style="margin-top:0">The morning email says what is wrong today and what to do, with a Done button for each job. The second email reminds you of the jobs still not done.</p>
+  <div id="pubmail" style="display:none">
+    <div class="row"><label>Send to <input type="email" id="pubto" placeholder="approved address" size="28"></label></div>
+    <p><small>Only addresses approved by the owner receive email. After a send, the address is locked for 30 minutes. Leave it empty to only preview.</small></p>
+  </div>
   <div id="mailset" style="display:none">
     <div class="row">
       <label>Send to <input type="email" id="mailto" placeholder="name@example.com" size="28"></label>
@@ -630,10 +634,18 @@ var LOCAL = (function () {
     return a;
   }
   function state() { var a = current(); return a ? viewOf(a) : { empty: true }; }
+  // With an address typed, Apps Script sends a real email; without one, this is only a preview.
   function email(openOnly) {
     var a = current();
     if (!a) return 'Upload the files first.';
-    return buildEmail(a, openOnly, location.href.split('?')[0]);
+    var to = document.getElementById('pubto').value.trim();
+    if (!to) return buildEmail(a, openOnly, location.href.split('?')[0]);
+    var d = data();
+    var body = { action: 'email', to: to, openOnly: openOnly, bookings: d.bookings, payments: d.payments, rules: d.rules, today: d.today, done: done() };
+    return fetch("https://script.google.com/macros/s/AKfycbyL08TQhW0Mzc7IaC0Aqy5EHt80w_O_FgLNRVnXxoqSNtuqzJ1Ekf5TmlUUChq6A17G/exec", { method: 'POST', body: JSON.stringify(body) })
+      .then(function (r) { return r.json(); })
+      .then(function (r) { if (r.error) throw new Error(r.error); return r; })
+      .catch(function (e) { throw new Error(e.name === 'Error' ? e.message : 'The email service cannot be reached right now.'); });
   }
   return {
     sample: sample,
@@ -880,10 +892,25 @@ $('q').onkeydown = function (e) { if (e.key === 'Enter') doAsk(); };
 
 function mailed(r) {
   if (typeof r === 'string') { toast(r); return; }
+  if (r.until) {
+    lockAddress(r);
+    toast('Sent to ' + r.to + '.');
+  }
   $('preview').style.display = 'block';
   $('subject').textContent = 'Subject: ' + r.subject;
   $('mailframe').srcdoc = '<meta charset="utf-8">' + r.htmlBody;
 }
+var unlockTimer;
+function lockAddress(m) {
+  var left = m.until - Date.now();
+  if (!(left > 0)) return;
+  $('pubto').value = m.to;
+  $('pubto').readOnly = true;
+  clearTimeout(unlockTimer);
+  unlockTimer = setTimeout(function () { $('pubto').readOnly = false; }, left);
+  try { localStorage.setItem('villa.mail', JSON.stringify({ to: m.to, until: m.until })); } catch (e) {}
+}
+
 function showSettings(m) {
   if (!m) return;
   $('mailset').style.display = 'block';
@@ -909,6 +936,8 @@ $('codeok').onclick = function () {
 function start() {
   if (!ONLINE) {
     $('demo').style.display = 'block';
+    $('pubmail').style.display = 'block';
+    try { lockAddress(JSON.parse(localStorage.getItem('villa.mail') || '{}')); } catch (e) {}
     $('sample').onclick = function () { call('upload', [LOCAL.sample], show); };
     $('clear').onclick = function () { LOCAL.reset(); location.reload(); };
   }
