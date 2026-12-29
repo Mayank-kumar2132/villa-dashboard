@@ -8,7 +8,7 @@ const assert = require('assert');
 const root = path.join(__dirname, '..');
 const read = f => fs.readFileSync(path.join(root, f), 'utf8');
 
-const store = {}, sent = [];
+const store = {}, sent = [], triggers = [];
 let aiReply = null, aiRequest = null, visitor = 'me@example.test';
 const app = vm.createContext({
   PropertiesService: {
@@ -24,7 +24,16 @@ const app = vm.createContext({
     getActiveUser: () => ({ getEmail: () => visitor })
   },
   MailApp: { sendEmail: m => sent.push(m) },
-  ScriptApp: { getService: () => ({ getUrl: () => 'https://example.test/exec' }) },
+  ScriptApp: {
+    getService: () => ({ getUrl: () => 'https://example.test/exec' }),
+    getProjectTriggers: () => triggers.slice(),
+    deleteTrigger: t => triggers.splice(triggers.indexOf(t), 1),
+    newTrigger: name => {
+      const t = { name, getHandlerFunction: () => name };
+      const b = { timeBased: () => b, everyDays: () => b, atHour: h => (t.hour = h, b), nearMinute: m => (t.minute = m, b), create: () => triggers.push(t) };
+      return b;
+    }
+  },
   ContentService: { MimeType: { JSON: 'json' }, createTextOutput: s => ({ setMimeType: () => JSON.parse(s) }) },
   console: { log() {} },
   UrlFetchApp: {
@@ -158,6 +167,22 @@ check('public Ask: off by default, answers only from the sent files, and is limi
   assert.match(post({ question: 'x' }).error, /could not answer/);
   store.PUBLIC_ASK_USED = JSON.stringify({ day: new Date().toISOString().slice(0, 10), n: 100 });
   assert.match(post(sentFiles).error, /limit is used up/);
+});
+
+check('owner can choose who gets the emails and when; others cannot', () => {
+  const chosen = { to: 'manager@example.test', morning: '07:30', followUp: '15:00' };
+  app.api('', 'saveSettings', [chosen]);
+  app.api('', 'saveSettings', [chosen]);
+  assert.strictEqual(triggers.map(t => t.name + ' ' + t.hour + ':' + t.minute).join(), 'sendMorningEmail 7:30,sendOpenEmail 15:0');
+  app.sendMorningEmail();
+  assert.strictEqual(sent[sent.length - 1].to, 'manager@example.test');
+  for (const bad of [{ ...chosen, to: 'a@b.ie,c@d.ie' }, { ...chosen, to: '' }, { ...chosen, followUp: '06:00' }]) {
+    assert.throws(() => app.api('', 'saveSettings', [bad]));
+  }
+  visitor = '';
+  assert.strictEqual(app.api('sun-42', 'getSettings', []), null);
+  assert.throws(() => app.api('sun-42', 'saveSettings', [chosen]), /Only the owner/);
+  visitor = 'me@example.test';
 });
 
 console.log('\n' + passed + ' checks passed');
