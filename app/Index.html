@@ -1,0 +1,359 @@
+<!DOCTYPE html>
+<html>
+<head>
+<base target="_top">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Villa morning dashboard</title>
+<style>
+  :root{--ink:#14222e;--mute:#687785;--line:#e3e8ee;--bg:#f4f6f8;--card:#fff;--brand:#0f4c5c;--red:#c0392b;--amber:#c97b10;--grey:#718096;--green:#1e8449}
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 system-ui,"Segoe UI",Arial,sans-serif}
+  header{background:var(--brand);color:#fff;padding:18px 16px}
+  .wrap{max-width:1100px;margin:0 auto}
+  header h1{margin:0;font-size:22px} header div.sub{opacity:.85}
+  main{padding:16px}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:16px;margin-bottom:16px}
+  h2{font-size:16px;margin:0 0 12px}
+  details summary{cursor:pointer;font-weight:600}
+  .kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px;margin-bottom:16px}
+  .kpi{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px;border-top:4px solid var(--brand)}
+  .kpi b{display:block;font-size:26px} .kpi span{color:var(--mute);font-size:13px}
+  .kpi.red{border-top-color:var(--red)} .kpi.amber{border-top-color:var(--amber)} .kpi.green{border-top-color:var(--green)}
+  .files{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:10px}
+  .drop{border:2px dashed #b8c4ce;border-radius:8px;padding:10px;font-size:13px;color:var(--mute)}
+  .drop.over{border-color:var(--brand);background:#e8f3f5}
+  .drop b{display:block;color:var(--ink);margin-bottom:6px}
+  .row{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-top:12px}
+  input[type=date],input[type=text],input[type=password]{padding:8px 10px;border:1px solid #c5ced6;border-radius:7px;font:inherit}
+  button{font:inherit;padding:8px 16px;border-radius:7px;border:1px solid var(--brand);background:var(--brand);color:#fff;cursor:pointer}
+  button.ghost{background:#fff;color:var(--brand)}
+  .chip{font-size:13px;padding:4px 10px;border-radius:20px}
+  #q{flex:1;min-width:220px}
+  .answer{background:#eef6f7;border-radius:8px;padding:6px 12px;margin-top:12px}
+  .p{border:1px solid var(--line);border-left:5px solid var(--grey);border-radius:8px;padding:12px;margin-bottom:10px;display:flex;gap:12px;background:#fff}
+  .p.s1{border-left-color:var(--red)} .p.s2{border-left-color:var(--amber)} .p.done{opacity:.5} .p.done b{text-decoration:line-through}
+  .p input{width:22px;height:22px;flex:none;accent-color:var(--green);cursor:pointer}
+  .badge{font-size:11px;font-weight:700;color:#fff;background:var(--grey);border-radius:4px;padding:2px 7px;margin-right:8px;text-transform:uppercase}
+  .s1 .badge{background:var(--red)} .s2 .badge{background:var(--amber)}
+  .detail{color:#3d4b57;margin:4px 0} .todo{font-weight:600}
+  .scroll{overflow-x:auto}
+  table{border-collapse:collapse;width:100%;font-size:13.5px} td,th{border-bottom:1px solid var(--line);padding:7px 8px;text-align:left;white-space:nowrap}
+  .cal td,.cal th{border:1px solid var(--line);text-align:center;min-width:44px;font-size:12px;padding:6px 2px}
+  .cal td.busy{background:#bfe0e6;font-weight:600} .cal td.clash{background:var(--red);color:#fff;font-weight:700}
+  .cal .noclean{background:#fdf1dc} .cal td.busy.noclean{background:#d8d9bf}
+  .legend{font-size:12px;color:var(--mute);margin-top:8px}
+  .legend i{display:inline-block;width:12px;height:12px;border-radius:3px;margin:0 4px 0 12px;vertical-align:-2px}
+  #toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--ink);color:#fff;padding:10px 18px;border-radius:8px;display:none;z-index:9;max-width:90%}
+  #toast.err{background:var(--red)}
+  #confirm,#gate,#preview{display:none}
+  #confirm,#gate{border:2px solid var(--green)}
+  .demo{background:#fff8e6;border-color:#f0d58a}
+  iframe{width:100%;height:420px;border:1px solid var(--line);border-radius:8px;background:#fff}
+</style>
+</head>
+<body>
+<header><div class="wrap"><h1>Villa morning dashboard</h1><div class="sub" id="today">What is wrong today, and what to do</div></div></header>
+<main class="wrap">
+
+<div class="card demo" id="demo" style="display:none">
+  <b>Online demo.</b> Upload, problems, ticks and email previews work here, in your browser. The AI "Ask" box and real emails run only in the private Google Apps Script version.
+  <div class="row"><button id="sample">Load the day 1 sample files</button> <button class="ghost" id="clear">Start again</button></div>
+</div>
+
+<div class="card" id="gate">
+  <h2>Access code</h2>
+  <div class="row"><input type="password" id="code" placeholder="Code you were given"><button id="codeok">Open dashboard</button></div>
+</div>
+<div class="card" id="confirm"></div>
+
+<div class="card">
+  <details>
+    <summary>How to use</summary>
+    <ol>
+      <li><b>Upload</b> the bookings and payments files. Add the house rules file the first time.</li>
+      <li>Set <b>Today is</b> when you upload a new day's files.</li>
+      <li>Work down <b>Problems</b>: red first, then orange, then grey. <b>Tick</b> each one when done.</li>
+      <li><b>Ask</b> a question. If the files do not show the answer, it says "I don't know".</li>
+      <li>Emails go at 8 am and 2 pm (Dublin time), to the owner only. The 2 pm email lists only open items.</li>
+    </ol>
+    <p>Uploading the same file again adds nothing and keeps your ticks. Nothing is refunded, cancelled or sent to a guest by this app.</p>
+  </details>
+</div>
+
+<div class="kpis" id="kpis"></div>
+
+<div class="card">
+  <details id="upbox" open>
+    <summary>Upload files</summary>
+    <div class="files" style="margin-top:12px">
+      <label class="drop" data-for="bookings"><b>1. Bookings (CSV)</b><input type="file" id="bookings" accept=".csv"></label>
+      <label class="drop" data-for="payments"><b>2. Payments (CSV)</b><input type="file" id="payments" accept=".csv"></label>
+      <label class="drop" data-for="rules"><b>3. House rules (optional)</b><input type="file" id="rules" accept=".txt"></label>
+    </div>
+    <div class="row">
+      <label>Today is <input type="date" id="date"></label>
+      <label><input type="checkbox" id="add"> Files hold only new rows (add to what is there)</label>
+      <button id="up">Upload</button>
+    </div>
+  </details>
+</div>
+
+<div class="card">
+  <h2>Ask about your data</h2>
+  <div class="row" style="margin-top:0"><input type="text" id="q" placeholder="e.g. Who is short on payment?"><button id="ask">Ask</button></div>
+  <div class="row" id="chips"></div>
+  <div id="answer"></div>
+</div>
+
+<div class="card">
+  <h2>Problems, most urgent first</h2>
+  <div id="problems">Loading...</div>
+</div>
+
+<div class="card">
+  <h2>Next 14 nights</h2>
+  <div class="scroll" id="calendar"></div>
+  <div class="legend"><i style="background:#bfe0e6"></i>Booked <i style="background:var(--red)"></i>Double booked <i style="background:#fdf1dc"></i>No cleaner that day</div>
+</div>
+
+<div class="card"><h2>Arrivals</h2><div class="scroll" id="arrivals"></div></div>
+<div class="card"><h2>Money</h2><div class="scroll" id="money"></div></div>
+
+<div class="card">
+  <h2>Emails (to the owner only)</h2>
+  <div class="row" style="margin-top:0"><button id="m1">Morning email</button><button class="ghost" id="m2">2 pm "still open" email</button></div>
+  <div id="preview"><p id="subject"></p><iframe id="mailframe" sandbox title="Email preview"></iframe></div>
+</div>
+</main>
+<div id="toast"></div>
+
+<script>
+var TICK = <?!= JSON.stringify(tick).replace(/</g, '\\u003c') ?>;
+</script>
+<script>
+var $ = function (id) { return document.getElementById(id); };
+var ONLINE = !!(window.google && window.google.script);
+var loadedDate = '', CODE = '';
+try { CODE = sessionStorage.getItem('code') || ''; } catch (e) {}
+
+function el(tag, text, cls) {
+  var e = document.createElement(tag);
+  if (text !== undefined) e.textContent = text;
+  if (cls) e.className = cls;
+  return e;
+}
+function put(id, node) { $(id).textContent = ''; $(id).appendChild(node); }
+
+var toastTimer;
+function toast(t, isError) {
+  var box = $('toast');
+  clearTimeout(toastTimer);
+  box.textContent = t || '';
+  box.className = isError ? 'err' : '';
+  box.style.display = t ? 'block' : 'none';
+  if (t && t !== 'Working...') toastTimer = setTimeout(function () { box.style.display = 'none'; }, 7000);
+}
+
+// Apps Script runs the call on the server; the online demo runs it in the browser.
+function call(name, args, ok) {
+  toast('Working...');
+  function fail(e) {
+    if (String(e.message).indexOf('ACCESS_CODE_NEEDED') >= 0) {
+      toast(CODE ? 'That code is not right.' : '', true);
+      $('gate').style.display = 'block';
+      return;
+    }
+    toast(e.message, true);
+  }
+  function done(x) {
+    toast('');
+    $('gate').style.display = 'none';
+    ok(x);
+  }
+  if (ONLINE) {
+    google.script.run.withSuccessHandler(done).withFailureHandler(fail).api(CODE, name, args);
+  } else {
+    setTimeout(function () {
+      var result;
+      try { result = LOCAL[name].apply(null, args); } catch (e) { fail(e); return; }
+      done(result);
+    }, 0);
+  }
+}
+
+function table(head, rows) {
+  var t = el('table'), tr = el('tr');
+  head.forEach(function (h) { tr.appendChild(el('th', h)); });
+  t.appendChild(tr);
+  rows.forEach(function (row) {
+    var r = el('tr');
+    row.forEach(function (c) { r.appendChild(el('td', c)); });
+    t.appendChild(r);
+  });
+  return t;
+}
+
+function kpi(value, label, colour) {
+  var d = el('div', undefined, 'kpi ' + (colour || ''));
+  d.appendChild(el('b', String(value)));
+  d.appendChild(el('span', label));
+  return d;
+}
+
+function calendar(s) {
+  var days = [], start = Date.parse(s.today + 'T00:00:00Z');
+  for (var i = 0; i < 14; i++) days.push(new Date(start + i * 86400000));
+  var villas = s.stays.map(function (x) { return x.villa; }).filter(function (v, i, l) { return l.indexOf(v) === i; }).sort();
+  var t = el('table', undefined, 'cal'), head = el('tr');
+  head.appendChild(el('th', 'Villa'));
+  days.forEach(function (d) {
+    head.appendChild(el('th', ['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa'][d.getUTCDay()] + ' ' + d.getUTCDate(),
+      d.getUTCDay() === s.noCleanDay ? 'noclean' : ''));
+  });
+  t.appendChild(head);
+  villas.forEach(function (v) {
+    var tr = el('tr');
+    tr.appendChild(el('th', v));
+    days.forEach(function (d) {
+      var iso = d.toISOString().slice(0, 10);
+      var here = s.stays.filter(function (x) { return x.villa === v && !x.copy && x.checkIn <= iso && iso < x.checkOut; });
+      var cls = (here.length > 1 ? 'clash' : here.length ? 'busy' : '') + (d.getUTCDay() === s.noCleanDay ? ' noclean' : '');
+      var td = el('td', here.length > 1 ? '!!' : here.length ? here[0].guest.split(' ').pop().slice(0, 6) : '', cls);
+      td.title = here.map(function (x) { return x.guest + ' (' + x.id + ')'; }).join(' + ');
+      tr.appendChild(td);
+    });
+    t.appendChild(tr);
+  });
+  return t;
+}
+
+function show(s) {
+  $('answer').textContent = '';
+  if (s.empty) {
+    $('problems').textContent = 'Upload the two files to start.';
+    ['kpis', 'calendar', 'arrivals', 'money'].forEach(function (i) { $(i).textContent = ''; });
+    return;
+  }
+  $('today').textContent = 'Today: ' + s.todayText;
+  $('date').value = loadedDate = s.today;
+  $('upbox').open = false;
+
+  var open = s.problems.filter(function (p) { return !p.done; });
+  var k = $('kpis'); k.textContent = '';
+  k.appendChild(kpi(open.filter(function (p) { return p.severity === 1; }).length, 'urgent problems open', 'red'));
+  k.appendChild(kpi(open.length, 'things to do (' + (s.problems.length - open.length) + ' done)', 'amber'));
+  var next = s.arrivals[0];
+  k.appendChild(kpi(s.arrivals.length, next ? 'arrivals coming, next ' + next.dateText.replace(/ \d{4}$/, '') : 'arrivals coming'));
+  k.appendChild(kpi(s.totals.received, 'received in total', 'green'));
+  k.appendChild(kpi(s.totals.short, 'short on payments', 'amber'));
+  k.appendChild(kpi(s.totals.unmatched, 'not matched to a booking', 'amber'));
+
+  var list = el('div');
+  open.concat(s.problems.filter(function (p) { return p.done; })).forEach(function (p) {
+    var row = el('div', undefined, 'p s' + p.severity + (p.done ? ' done' : ''));
+    var box = el('input'); box.type = 'checkbox'; box.checked = p.done; box.title = 'Done';
+    box.onchange = function () { call('setDone', [p.id, box.checked], show); };
+    var body = el('div'), title = el('div');
+    title.appendChild(el('span', p.severity === 1 ? 'Urgent' : p.severity === 2 ? 'Check' : 'Note', 'badge'));
+    title.appendChild(el('b', p.title));
+    body.appendChild(title);
+    body.appendChild(el('div', p.detail, 'detail'));
+    body.appendChild(el('div', 'Do this: ' + p.action, 'todo'));
+    row.appendChild(box); row.appendChild(body); list.appendChild(row);
+  });
+  if (!s.problems.length) list.textContent = 'No problems found.';
+  put('problems', list);
+  put('calendar', calendar(s));
+  put('arrivals', s.arrivals.length ? table(['Arrives', 'Leaves', 'Villa', 'Guest', 'Booking'],
+    s.arrivals.map(function (a) { return [a.dateText, a.checkOutText, a.villa, a.guest, a.id]; })) : el('div', 'No upcoming arrivals.'));
+  put('money', table(['Booking', 'Guest', 'Villa', 'Total', 'Expected after fees', 'Received', 'Status'],
+    s.money.map(function (m) { return [m.id, m.guest, m.villa, m.total, m.expected, m.paid, m.status]; })));
+  showConfirm(s);
+}
+
+// A "Done" link from an email asks for one click, so mail scanners cannot tick things.
+function showConfirm(s) {
+  if (!TICK) return;
+  var p = s.problems.filter(function (x) { return x.id === TICK; })[0];
+  var c = $('confirm'); c.textContent = ''; c.style.display = 'block';
+  if (!p) c.textContent = 'This item is no longer in the current files.';
+  else if (p.done) c.textContent = 'Done: ' + p.title;
+  else {
+    c.appendChild(el('h2', p.title));
+    var b = el('button', 'Yes, mark as done');
+    b.onclick = function () { call('setDone', [p.id, true], show); };
+    c.appendChild(b);
+  }
+}
+
+function readFile(id) {
+  var f = $(id).files[0];
+  return f ? f.text() : Promise.resolve('');
+}
+$('up').onclick = function () {
+  var date = $('date').value;
+  Promise.all([readFile('bookings'), readFile('payments'), readFile('rules')]).then(function (t) {
+    // A new rules file brings its own date unless the date box was changed by hand.
+    if (t[2] && date === loadedDate) date = '';
+    call('upload', [{ bookings: t[0], payments: t[1], rules: t[2], today: date, addToExisting: $('add').checked }], function (s) {
+      show(s);
+      ['bookings', 'payments', 'rules'].forEach(function (i) { $(i).value = ''; });
+      toast('Files loaded.');
+    });
+  });
+};
+
+Array.prototype.forEach.call(document.querySelectorAll('.drop'), function (d) {
+  var input = $(d.getAttribute('data-for'));
+  d.ondragover = function (e) { e.preventDefault(); d.classList.add('over'); };
+  d.ondragleave = function () { d.classList.remove('over'); };
+  d.ondrop = function (e) { e.preventDefault(); d.classList.remove('over'); input.files = e.dataTransfer.files; };
+});
+
+function doAsk() {
+  var q = $('q').value.trim();
+  if (!q) return;
+  $('answer').textContent = '';
+  call('ask', [q], function (r) {
+    var box = el('div', undefined, 'answer'), ul = el('ul');
+    r.answer.forEach(function (a) { ul.appendChild(el('li', a)); });
+    box.appendChild(ul);
+    put('answer', box);
+  });
+}
+$('ask').onclick = doAsk;
+$('q').onkeydown = function (e) { if (e.key === 'Enter') doAsk(); };
+['Who is short on payment?', 'When is the next arrival?', 'Is villa A double booked?', 'What is the wifi password?'].forEach(function (q) {
+  var b = el('button', q, 'ghost chip');
+  b.onclick = function () { $('q').value = q; doAsk(); };
+  $('chips').appendChild(b);
+});
+
+function mailed(r) {
+  if (typeof r === 'string') { toast(r); return; }
+  $('preview').style.display = 'block';
+  $('subject').textContent = 'Subject: ' + r.subject;
+  $('mailframe').srcdoc = '<meta charset="utf-8">' + r.htmlBody;
+}
+$('m1').onclick = function () { call('sendMorningEmail', [], mailed); };
+$('m2').onclick = function () { call('sendOpenEmail', [], mailed); };
+
+$('codeok').onclick = function () {
+  CODE = $('code').value.trim();
+  try { sessionStorage.setItem('code', CODE); } catch (e) {}
+  call('getState', [], show);
+};
+
+function start() {
+  if (!ONLINE) {
+    $('demo').style.display = 'block';
+    $('sample').onclick = function () { call('upload', [LOCAL.sample], show); };
+    $('clear').onclick = function () { LOCAL.reset(); location.reload(); };
+  }
+  call('getState', [], show);
+}
+window.addEventListener('load', start);
+</script>
+</body>
+</html>
