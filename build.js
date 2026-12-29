@@ -5,6 +5,8 @@ const fs = require('fs');
 const path = require('path');
 
 const read = f => fs.readFileSync(path.join(__dirname, f), 'utf8').replace(/\r\n/g, '\n');
+// The Apps Script web app that answers the Ask box (it holds the API key, not this page).
+const ASK_URL = 'https://script.google.com/macros/s/AKfycbyL08TQhW0Mzc7IaC0Aqy5EHt80w_O_FgLNRVnXxoqSNtuqzJ1Ekf5TmlUUChq6A17G/exec';
 const sample = {
   bookings: read('bookings_day1.csv'),
   payments: read('payments_day1.csv'),
@@ -57,8 +59,15 @@ var LOCAL = (function () {
       set('done', d);
       return state();
     },
-    ask: function () {
-      return { answer: ['The AI Ask box is not part of this online demo, because an API key cannot be put on a public page. It runs in the private Google Apps Script version.'] };
+    // The API key stays in Google Apps Script; the page only sends the question and the files.
+    ask: function (question) {
+      var d = data();
+      if (!d) return { answer: ["I don't know. No files have been uploaded."] };
+      var body = { question: question, bookings: d.bookings, payments: d.payments, rules: d.rules, today: d.today, done: done() };
+      return fetch(${JSON.stringify(ASK_URL)}, { method: 'POST', body: JSON.stringify(body) })
+        .then(function (r) { return r.json(); })
+        .then(function (r) { if (r.error) throw new Error(r.error); return r; })
+        .catch(function (e) { throw new Error(e.name === 'Error' ? e.message : 'The Ask box cannot be reached right now.'); });
     },
     sendMorningEmail: function () { return email(false); },
     sendOpenEmail: function () { return email(true); },

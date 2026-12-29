@@ -19,7 +19,7 @@ Press "Load the day 1 sample files". All data is invented.
 |---|---|---|
 | Upload, problems, ticks | Yes | Yes |
 | Emails | Preview on screen | Really sent |
-| Ask box (AI) | No (no API key on a public page) | Yes |
+| Ask box (AI) | Yes, through Apps Script (the key is never on the page; 100 questions a day) | Yes |
 
 ## Code
 
