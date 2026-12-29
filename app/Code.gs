@@ -81,6 +81,41 @@ function setDone_(id, isDone) {
 function ask_(question) {
   var a = current_();
   if (!a) return { answer: ["I don't know. No files have been uploaded."] };
+  return askFacts_(a, question);
+}
+
+// Ask box for the public GitHub demo. It answers only from the files the visitor sends,
+// never from the owner's saved data, and cannot send email or change anything.
+// Off unless the script property PUBLIC_ASK is "on"; limited to 100 questions a day.
+var PUBLIC_ASK_PER_DAY = 100;
+
+function doPost(e) {
+  var out;
+  try {
+    if (props_().getProperty('PUBLIC_ASK') !== 'on') throw new Error('The Ask box is switched off.');
+    var body = (e && e.postData && e.postData.contents) || '';
+    if (body.length > 60000) throw new Error('The files are too large for the online demo.');
+    var input = JSON.parse(body);
+    var a = analyze(input.bookings, input.payments, input.rules, input.today);
+    var done = input.done || {};
+    a.problems.forEach(function (p) { p.done = !!done[p.id]; });
+    withLock_(function () {
+      var day = new Date().toISOString().slice(0, 10);
+      var used = JSON.parse(props_().getProperty('PUBLIC_ASK_USED') || '{}');
+      var n = used.day === day ? used.n : 0;
+      if (n >= PUBLIC_ASK_PER_DAY) throw new Error('The daily question limit is used up.');
+      props_().setProperty('PUBLIC_ASK_USED', JSON.stringify({ day: day, n: n + 1 }));
+    });
+    out = askFacts_(a, input.question);
+  } catch (err) {
+    var known = /switched off|too large|limit is used up/.test(err.message);
+    console.log(err.message);
+    out = { error: known ? err.message : 'The Ask box could not answer just now.' };
+  }
+  return ContentService.createTextOutput(JSON.stringify(out)).setMimeType(ContentService.MimeType.JSON);
+}
+
+function askFacts_(a, question) {
   var key = props_().getProperty('OPENAI_API_KEY');
   if (!key) throw new Error('Add OPENAI_API_KEY in Project Settings > Script properties.');
   var facts = buildFacts(a);

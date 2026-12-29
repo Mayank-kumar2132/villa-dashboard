@@ -57,7 +57,7 @@
 <main class="wrap">
 
 <div class="card demo" id="demo" style="display:none">
-  <b>Online demo.</b> Upload, problems, ticks and email previews work here, in your browser. The AI "Ask" box and real emails run only in the private Google Apps Script version.
+  <b>Online demo.</b> Upload, problems, ticks and email previews work here, in your browser. When you use "Ask", your question and the loaded rows are sent to an AI service. Real emails run only in the private version.
   <div class="row"><button id="sample">Load the day 1 sample files</button> <button class="ghost" id="clear">Start again</button></div>
 </div>
 
@@ -177,7 +177,7 @@ function call(name, args, ok) {
     setTimeout(function () {
       var result;
       try { result = LOCAL[name].apply(null, args); } catch (e) { fail(e); return; }
-      done(result);
+      Promise.resolve(result).then(done, fail);
     }, 0);
   }
 }
